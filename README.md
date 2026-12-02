@@ -22,7 +22,8 @@ Local LLM inference using llama.cpp on AMD Radeon iGPU, text, code generation an
 
 - `build_llamacpp.sh` - Build llama.cpp with Vulkan (default) or ROCm/HIP support
 - `start_server.sh` - Start llama-server with model selection from `models.json`
-- `ocr-ai.py` - Perform OCR on PDF documents using a selected model
+- `ocr-ai.py` - Perform OCR on PDF, TIFF, PNG and JPG files using a selected vision model
+- `benchmark.sh` - Run `llama-bench` against the model/parameters hard-coded in the script
 
 ## Configuration Files
 
@@ -31,9 +32,11 @@ Local LLM inference using llama.cpp on AMD Radeon iGPU, text, code generation an
 
 ## Model Comparison
 
-- **qwen36** (Qwen3.6 35B-A3B) - Better for general purpose tasks, text and image
-- **qwen38** (Qwen3.8 27B) - Better for coding complex tasks but much slower
-- **routing** (default) - Router mode for Pi, loads models on demand (see [ROUTER_MODE.md](ROUTER_MODE.md))
+- **qwen38** (Qwen3.8 27B, dense) - Best for complex coding and reasoning, but much slower; supports MTP speculative decoding
+- **swift15** (Swift 1.5 Qwen3.8 27B, IQ3_S) - Faster variant of qwen38 for general purpose work, with the same thinking levels and MTP speculative decoding
+- **Inkling2m** (Inkling 2 Mini, MoE) - Fast general purpose MoE model with thinking and DSpark speculative decoding
+- **LightOn** (LightOnOCR 2 1B) - OCR specialist for scanned documents
+- **routing** (default) - Router mode for Pi/agents, loads models on demand (see [ROUTER_MODE.md](ROUTER_MODE.md))
 
 ## Getting Started
 
@@ -42,7 +45,9 @@ Local LLM inference using llama.cpp on AMD Radeon iGPU, text, code generation an
 - llama.cpp (auto-cloned by `build_llamacpp.sh` into `./llama.cpp`, or clone manually first)
 - jq (for parsing `models.json`)
 - Internet connection (for automatic model downloads from Hugging Face)
-- Python3, cmake, git, make
+- cmake, git, make, and a C++ toolchain
+- Python 3 with `pymupdf` and `requests` for `ocr-ai.py` (e.g. `pip install pymupdf requests`)
+- Optional: the `hf` (huggingface-hub) CLI for inspecting and managing the local model cache
 
 **Note:** Default backend is Vulkan. Use `./build_llamacpp.sh hip` for AMD ROCm/HIP support. For NVIDIA or pre-built binaries, see llama.cpp documentation.
 
@@ -105,11 +110,10 @@ The script clones llama.cpp into `./llama.cpp` if not present, then fetches and 
 The `models.json` config file defines named profiles with their own parameters. Each profile has a unique identifier to be used with `-m`. The default profile is marked with `"default": true`. Current profiles:
 
 - **routing** (default) - Router mode, no model loaded, Pi requests models on demand; its `options` must include `--models-preset <ini>` pointing at the INI preset (see [ROUTER_MODE.md](ROUTER_MODE.md))
-- **qwen38** - Qwen3.8 27B (General purpose, dense, various thinking levels, slow)
-- **qwen36** - Qwen3.6 35B-A3B (General purpose, text and image)
-- **gemma4** - Gemma 4 26B-A4B (General purpose, text and image)
-- **LightOn** - LightOnOCR 2.1B (OCR specialist, text and image)
-- **qwen35** - Qwen3.5 4B (Lightweight, text and image)
+- **qwen38** - Qwen3.8 27B (General purpose, dense, slow, various thinking levels)
+- **swift15** - Swift 1.5 Qwen3.8 27B IQ3_S (General purpose, dense, faster, various thinking levels)
+- **Inkling2m** - Inkling 2 Mini (General purpose, MoE, faster, thinking)
+- **LightOn** - LightOnOCR 2 1B (OCR specialist, text and image)
 
 ### Model Loading
 
@@ -131,7 +135,7 @@ To start the server use one of the models configured in models.json.
 ./start_server.sh
 
 # Start server with a specific model (non-router mode)
-./start_server.sh -m qwen36
+./start_server.sh -m qwen38
 
 #or list available model profiles
 ./start_server.sh --list
@@ -144,7 +148,7 @@ To start the server use one of the models configured in models.json.
 
 Usage: `start_server.sh [-m|--model PROFILE] [-c|--context SIZE] [-s|--select] [-l|--list] [-p|--print] [-n|--new] [-r|--routing] [--host HOST] [--port PORT] [extra_flags...]`
 
-- `-m, --model <profile>` - Model profile key (e.g. qwen36, gemma4, LightOn)
+- `-m, --model <profile>` - Model profile key (e.g. qwen38, swift15, Inkling2m, LightOn)
 - `-c, --context <num>` - Override context size from profile
 - `-s, --select` - Interactive model selection menu
 - `-l, --list` - Validate `models.json` and list available profiles
@@ -153,7 +157,7 @@ Usage: `start_server.sh [-m|--model PROFILE] [-c|--context SIZE] [-s|--select] [
 - `-r, --routing` - Start in router mode (no model loaded, Pi requests on demand). The profile's `options` must include `--models-preset <ini>`; per-model settings (including context size) then come from that INI file, so `-c` is ignored
 - `--host <addr>` - Override host binding address (default: 0.0.0.0)
 - `--port <port>` - Override listening port (default: 8080)
-- `-f, --force-download` - Force download from HuggingFace
+- `-f, --force-download` - Deprecated; models are always checked against the local cache and downloaded/updated as needed
 - `-h, --help` - Display this help message
 
 Any extra flags are passed through to llama-server.
@@ -188,12 +192,12 @@ Alternatively, edit `models.json` manually to add a new profile e.g.:
 
 - `your-model` - Unique identifier used with `-m` flag
 - `default` - Set `true` for one model only (used when no flags provided)
-- `model` - HuggingFace repo and quant tag in format `org/repo:quant` (the tag is matched against the file names in the repo, e.g. `UD-Q4_K_XL` matches `Qwen3.6-27B-UD-Q4_K_XL.gguf`); omit the tag to auto-pick a file from the repo
+- `model` - HuggingFace repo and quant tag in format `org/repo:quant` (the tag is matched against the file names in the repo, e.g. `UD-Q4_K_XL` matches `Qwen3.8-27B-UD-Q4_K_XL.gguf`); omit the tag to auto-pick a file from the repo
 - `context` - Context window size in tokens
 - `comment` - Short description of model capabilities (displayed in listings and menus)
 - `options` - Additional llama-server flags
 
-# Examples script use:
+# Examples
 
 ## Router Mode (for Pi)
 
@@ -214,13 +218,13 @@ In router mode, no model is loaded initially. Pi uses `/llama` to load and unloa
 
 ### Configuring Pi
 
-Define the router as a custom provider in `~/.pi/agent/models.json`. Pi retrieves model IDs via the router's `/v1/models` endpoint, so each model `id` must exactly match the name returned by:
+Define the router as a custom provider in `~/.pi/agent/models.json`. Pi retrieves the available model IDs from the router's `/v1/models` endpoint:
 
 ```bash
 curl http://localhost:8080/v1/models
 ```
 
-Note that the name returned by the router may not agree with the name given to `llama-server -hf` (i.e. the `model` fields in this repo's `models.json`) to originally load the model into the cache. For example, a model loaded with `unsloth/Qwen3.8-27B-GGUF:UD-Q4_K_XL` is reported by the router as `unsloth/Qwen3.8-27B-GGUF:Q4_K_XL` (without the `UD-`). Always use the `/v1/models` name in the `id` field of the pi file in `~/.pi/agent/models.json` e.g.:
+For models defined in `models.ini`, the router ID is the **INI section name** (e.g. `qwen38`, `swift15`, `Inkling2m`, `LightOn`). Use the exact name returned by `/v1/models` in the `id` field of the Pi config:
 
 ```json
 {
@@ -231,7 +235,7 @@ Note that the name returned by the router may not agree with the name given to `
       "apiKey": "llama",
       "models": [
         {
-          "id": "unsloth/Qwen3.8-27B-GGUF:Q4_K_XL",
+          "id": "qwen38",
           "name": "Qwen3.8 27B (General Purpose, dense)",
           "contextWindow": 128000,
           "maxTokens": 8192,
@@ -247,25 +251,25 @@ Note that the name returned by the router may not agree with the name given to `
           }
         },
         {
-          "id": "unsloth/Qwen3.6-35B-A3B-MTP-GGUF:Q4_K_M",
-          "name": "Qwen3.6 35B (General Purpose)",
+          "id": "swift15",
+          "name": "Swift 1.5 Qwen3.8 27B (Faster)",
           "contextWindow": 128000,
           "maxTokens": 8192,
           "reasoning": true
         },
         {
-          "id": "unsloth/Qwen3.6-27B-MTP-GGUF:Q4_K_XL",
-          "name": "Qwen3.6 27B (Complex Thinking)",
+          "id": "Inkling2m",
+          "name": "Inkling 2 Mini (MoE, fast)",
           "contextWindow": 128000,
           "maxTokens": 8192,
           "reasoning": true
         },
         {
-          "id": "unsloth/Qwen3.5-4B-GGUF:Q4_K_XL",
-          "name": "Qwen3.5 4B (Quick Tasks)",
-          "contextWindow": 65536,
+          "id": "LightOn",
+          "name": "LightOnOCR 2 1B (OCR)",
+          "contextWindow": 16384,
           "maxTokens": 4096,
-          "reasoning": true
+          "input": ["text", "image"]
         }
       ]
     }
@@ -275,6 +279,7 @@ Note that the name returned by the router may not agree with the name given to `
 
 - `apiKey` is a placeholder — llama-server runs locally without auth, but Pi requires one for the models to appear in `/model`.
 - Keep `contextWindow` at or below the model's `ctx-size` in `models.ini` (per-model overrides included).
+- `models.ini` sets `dedup-cache-models = 1`, which hides Hugging Face cache entries that duplicate a preset; this is why the preset section names are the IDs you see. If you disable deduplication, cached models also appear under their full `org/repo:quant` names.
 - Optional per-model fields: `input: ["text", "image"]` for vision models, `thinkingLevelMap` for models with selectable thinking levels, `samplingParams` for server-specific sampling knobs.
 - The file reloads each time you open `/model`, so no Pi restart is needed when editing.
 
@@ -287,8 +292,12 @@ Then, inside Pi:
 ## Text or Coding
 
 ```bash
-# Start with default model (qwen36)
+# No flags loads the default profile (routing/router mode; see above)
 ./start_server.sh
+
+# Start with a specific model profile (non-router mode)
+./start_server.sh -m qwen38
+./start_server.sh --model swift15
 
 # Add a new model profile interactively
 ./start_server.sh --new
@@ -299,16 +308,12 @@ Then, inside Pi:
 # Interactive selection (Enter loads default)
 ./start_server.sh --select
 
-# Start with a specific model profile
-./start_server.sh --model gemma4
-./start_server.sh -m qwen36
-
 # Combine with other options
-./start_server.sh --model gemma4 --context 32768
-./start_server.sh -m qwen36 -c 16384
+./start_server.sh --model swift15 --context 32768
+./start_server.sh -m Inkling2m -c 16384
 
 # Pass extra flags to llama-server
-./start_server.sh --model gemma4 --port 9090
+./start_server.sh -m swift15 --port 9090
 
 # Start on a different host and port
 ./start_server.sh --host 127.0.0.1 --port 9090
@@ -335,14 +340,14 @@ Then, inside Pi:
 
 **NOTE: the LightOnOCR model is optimized for scans at 200dpi using normal fonts. For small fonts, math or handwritten text use 300dpi. This applies to the scanner as well as the `--dpi` parameter of the script.**
 
-Other visually capable models (e.g. Qwen3.6) also work well for OCR with the same python script.
+Other vision-capable models (e.g. models with image input configured in `models.ini`) also work with the same python script.
 
 # Troubleshooting
 
 If the model fails to load the problem is normally insufficient GPU RAM. On my setup I have 64GB shared RAM, half of which made available to GPU (VRAM) by the os. This means I can load models with 30G parameters but limited context of 8192, or smaller models with larger context. You can also try reducing the llama-server memory usage by harsher quantization. I find a smaller batch size (default=2048) e.g. `-b 512` works better.
 
-# Working with coding agents (Pi, OpenCode)
+## Working with coding agents (Pi, OpenCode)
 
-Qwen3.6 35B works well for general purpose tasks with a context of 65536. Qwen3.6 27B is better for complex coding tasks but much slower. Gemma4 26B is also useful but more demanding. On ROCm/HIP, GPU hangs can occur after extended use — this appears to be driver instability rather than memory pressure. Smaller models and OCR workloads are very stable.
+`swift15` is a good balance for general purpose and coding tasks: it is faster than `qwen38` and supports the same thinking levels. `qwen38` is better for complex coding and reasoning but much slower. `Inkling2m` is a fast MoE option for lighter work. On ROCm/HIP, GPU hangs can occur after extended use — this appears to be driver instability rather than memory pressure. Smaller models and OCR workloads are very stable.
 
-For Pi integration, use router mode (see [ROUTER_MODE.md](ROUTER_MODE.md) and [Router Mode (for Pi)](#router-mode-for-pi)): start the server with `./start_server.sh -r`, define the provider in `~/.pi/agent/models.json`, configure Pi with `/login llama.cpp`, and use `/llama` to load models on demand.
+For Pi integration, use router mode (see [ROUTER_MODE.md](ROUTER_MODE.md) and [Router Mode (for Pi)](#router-mode-for-pi)): start the server with `./start_server.sh` (routing is the default profile) or `./start_server.sh -r`, define the provider in `~/.pi/agent/models.json`, configure Pi with `/login llama.cpp`, and use `/llama` to load models on demand.

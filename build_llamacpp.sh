@@ -1,10 +1,10 @@
 #!/bin/bash
 
 # ==============================================================================
-# Script: build_lamacpp.sh
+# Script: build_llamacpp.sh
 # Purpose: Build llama.cpp with HIP or Vulkan support.
 # Dependencies: Requires ROCm/HIP or Vulkan platform and internet access for git.
-# Usage: ./build_lamacpp.sh [OPTIONS] [hip|vulkan]
+# Usage: ./build_llamacpp.sh [OPTIONS] [hip|vulkan]
 # Options:
 #   -h, --help    Show this help message and exit
 #   -o, --output  Set output directory (default: llama.cpp/build)
@@ -22,7 +22,7 @@ NO_PULL=false
 # -----------------------------------------------------------------------------
 show_help() {
     cat << 'EOF'
-Usage: build_lamacpp.sh [OPTIONS] [BACKEND]
+Usage: build_llamacpp.sh [OPTIONS] [BACKEND]
 
 Build llama.cpp with GPU acceleration support.
 
@@ -40,13 +40,13 @@ Options:
 
 Examples:
   # Build with Vulkan, output to ./llama.cpp/build
-  ./build_lamacpp.sh
+  ./build_llamacpp.sh
 
   # Build with HIP/ROCm
-  ./build_lamacpp.sh hip
+  ./build_llamacpp.sh hip
 
   # Output in ./llama.cpp/build-vulkan
-  ./build_lamacpp.sh -o build-vulkan
+  ./build_llamacpp.sh -o build-vulkan
 
 Source Code:
   llama.cpp is cloned automatically if not present in ./llama.cpp,

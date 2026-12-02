@@ -4,37 +4,58 @@ Router mode turns `llama-server` into a multiplexer: it starts with **no model l
 
 ## How routing works
 
-- Each model has an **id**. With a preset file, the id is simply the INI **section name** (`qwen38`, `qwen36`, `gemma4`, `LightOn`, `qwen35` in this repo's preset).
+- Each model has an **id**. With a preset file, the id is simply the INI **section name** (`qwen38`, `swift15`, `Inkling2m`, `LightOn` in this repo's preset).
 - POST endpoints (chat/completions, completions, infill, ...) select the model with the `"model"` field in the JSON body; GET endpoints use a `?model=` query parameter.
 - A requested model is loaded on demand (disable with `--no-models-autoload`; `?autoload=true|false` per request).
-- `--models-max N` caps how many models stay resident at once (default 4, `0` = unlimited). When the limit is reached, requesting another model evicts the **least-recently-used idle** model to free a slot; if every loaded model is busy, the request joins a queue until one goes idle. With `--models-max 1`, only one model is resident, so successive `qwen38`/`qwen36` requests swap the loaded model (and wait while the swap happens).
+- `--models-max N` caps how many models stay resident at once (default 4, `0` = unlimited). When the limit is reached, requesting another model evicts the **least-recently-used idle** model to free a slot; if every loaded model is busy, the request joins a queue until one goes idle. With `--models-max 1`, only one model is resident, so successive `qwen38`/`swift15` requests swap the loaded model (and wait while the swap happens).
 
 Per-model settings - including which model file to load - come from an INI preset file passed at startup.
 
 ## The INI preset (`models.ini`)
 
-The preset next to this file (`models.ini`, content mirrored below for reference) defines one section per model. Keys map 1:1 to `llama-server` CLI flags without the leading dashes: `ctx-size`, `n-gpu-layers`, `temp`, `top-k`, `hf-repo`, etc.
+The preset next to this file (`models.ini`, content mirrored below for reference) defines one section per model. Keys map 1:1 to `llama-server` CLI flags without the leading dashes: `ctx-size`, `ngl`/`n-gpu-layers`, `temp`, `top-k`, `hf-repo`, etc.
 
 - `[*]` is a special global section: its values apply to every model unless a model section overrides them.
 - Precedence: command-line flags > model section > `[*]`.
-- `ctx-size` is set globally (131072) and tightened per model where needed (`LightOn`, `qwen35` use 16384).
+- `ctx-size` is set globally (163840) and tightened per model where needed (`LightOn` uses 16384).
+- `dedup-cache-models = 1` hides Hugging Face cache entries that duplicate a preset, so `/v1/models` lists the section names rather than full `org/repo:quant` names.
+- The `Inkling2m` draft is resolved from its HF repo via `hf-repo-draft` (with `:Q8_0` selecting the dspark sidecar variant), so `llama-server` checks that repo for updates on startup instead of using a hard-coded file path.
 - A section name is also the model id clients request, so keep it short and stable (`qwen38`, not the full repo name).
 
 ```ini
 # Router Mode Global settings applied to all models unless explicitly overridden
 [*]
+# do not show models from the hf cache since that will be duplicates
+dedup-cache-models = 1
 flash-attn = true
-batch-size = 1024
-ctx-size = 131072
-# KV Cache Quantization parameters (q8_0 is faster and more accurate, this is a compromise)
-cache-type-k = q8_0
-cache-type-v = q4_0
-# not more than 2 CPU threads (GPU memory contention may be a problem when to many threads are running)
-threads = 2
+batch-size = 4096
+ctx-size = 163840
+ngl = 99
+
+# CPU threads (reduce if GPU memory contention occurs)
+threads = 14
 
 # General purpose dense model
 [qwen38]
 hf-repo = unsloth/Qwen3.8-27B-GGUF:UD-Q4_K_XL
+# Inherits all global values
+temp = 1.0
+top-k = 20
+top-p = 0.95
+min-p = 0.0
+presence-penalty = 0.0
+repeat-penalty = 1.0
+# KV Cache Quantization parameters
+cache-type-k = q8_0
+cache-type-v = q4_0
+# MTP (doubles token generation rate)
+spec-type = draft-mtp
+spec-draft-n-max = 2
+tools = all
+
+# General purpose faster dense model
+[swift15]
+hf-repo = ukisai/Swift-1.5-Qwen3.8-27B-GSQ-RCO-GGUF:IQ3_S
 # Inherits all global values
 temp = 1.0
 top-k = 20
@@ -47,17 +68,22 @@ spec-type = draft-mtp
 spec-draft-n-max = 2
 tools = all
 
-# General purpose text and image model
-[qwen36]
-hf-repo = unsloth/Qwen3.6-35B-A3B-MTP-GGUF:UD-Q4_K_M
+# General purpose faster MOE model
+[Inkling2m]
+hf-repo = unsloth/Inkling-2-Mini-GGUF:UD-Q4_K_XL
 # Inherits all global values
+temp = 1.0
+top-k = 0
+top-p = 1.0
+min-p = 0.0
+presence-penalty = 0.0
+repeat-penalty = 1.0
+# DSpark speculative decoding
+hf-repo-draft = unsloth/Inkling-2-Mini-GGUF:Q8_0
+spec-type = draft-dspark
+spec-draft-n-max = 3
 tools = all
 
-# Google Gemma 4 model profile
-[gemma4]
-hf-repo = unsloth/gemma-4-26B-A4B-it-GGUF:UD-Q4_K_XL
-# Inherits all global values
-tools = all
 
 # OCR specialist (Overrides parameters to restrict context and lower temperature)
 [LightOn]
@@ -66,15 +92,6 @@ ctx-size = 16384
 temp = 0.2
 top-k = 0
 top-p = 0.9
-
-# Lightweight agent / fast logic model
-[qwen35]
-hf-repo = unsloth/Qwen3.5-4B-GGUF:UD-Q4_K_XL
-ctx-size = 16384
-temp = 0.7
-top-k = 0
-top-p = 0.9
-tools = all
 ```
 
 ## Starting the server in router mode
@@ -133,7 +150,7 @@ For pi-specific settings (context window, max tokens, reasoning levels, ...), de
 }
 ```
 
-Then load the model with `/llama` and select it with `/model` as above.
+Then load the model with `/llama` and select it with `/model` as above. Repeat the entry for the other preset ids you use (`swift15`, `Inkling2m`, `LightOn`) as needed.
 
 `baseUrl` notes:
 
