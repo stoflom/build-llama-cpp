@@ -58,7 +58,7 @@
         "--repeat_penalty 1.0",
         "--tools all",
         "--allow-unauthenticated-tools",
-        "-hfd unsloth/Inkling-2-Mini-GGUF:Q8_0",
+        "--hf-repo-draft unsloth/Inkling-2-Mini-GGUF:Q8_0",
         "--spec-type draft-dspark",
         "--spec-draft-n-max 3"
       ]

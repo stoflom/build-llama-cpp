@@ -28,13 +28,13 @@ Local LLM inference using llama.cpp on AMD Radeon iGPU, text, code generation an
 ## Configuration Files
 
 - `models.json` - Named model profiles (HF model, context, options) used by `start_server.sh`
-- `models.ini` - Per-model parameters for router mode (models, `ctx-size`, sampling); see [ROUTER_MODE.md](ROUTER_MODE.md)
+- `models.ini` - Per-model parameters for router mode (HF repo, drafter, context size, sampling); see [ROUTER_MODE.md](ROUTER_MODE.md)
 
 ## Model Comparison
 
 - **qwen38** (Qwen3.8 27B, dense) - Best for complex coding and reasoning, but much slower; supports MTP speculative decoding
 - **swift15** (Swift 1.5 Qwen3.8 27B, IQ3_S) - Faster variant of qwen38 for general purpose work, with the same thinking levels and MTP speculative decoding
-- **Inkling2m** (Inkling 2 Mini, MoE) - Fast general purpose MoE model with thinking and DSpark speculative decoding
+- **Inkling2m** (Inkling 2 Mini, MoE, UD-Q4_K_XL) - Fast general purpose MoE model with thinking and DSpark speculative decoding; the Q8_0 DSpark drafter is loaded from the same HF repo
 - **LightOn** (LightOnOCR 2 1B) - OCR specialist for scanned documents
 - **routing** (default) - Router mode for Pi/agents, loads models on demand (see [ROUTER_MODE.md](ROUTER_MODE.md))
 
@@ -112,12 +112,12 @@ The `models.json` config file defines named profiles with their own parameters. 
 - **routing** (default) - Router mode, no model loaded, Pi requests models on demand; its `options` must include `--models-preset <ini>` pointing at the INI preset (see [ROUTER_MODE.md](ROUTER_MODE.md))
 - **qwen38** - Qwen3.8 27B (General purpose, dense, slow, various thinking levels)
 - **swift15** - Swift 1.5 Qwen3.8 27B IQ3_S (General purpose, dense, faster, various thinking levels)
-- **Inkling2m** - Inkling 2 Mini (General purpose, MoE, faster, thinking)
+- **Inkling2m** - Inkling 2 Mini UD-Q4_K_XL (General purpose, MoE, faster, thinking, DSpark speculative decoding)
 - **LightOn** - LightOnOCR 2 1B (OCR specialist, text and image)
 
 ### Model Loading
 
-Models are configured via the `model` field in `models.json` using HuggingFace format `org/repo:quant`. The local hf cache is checked first, falling back to download if not found.
+Models are configured via the `model` field in `models.json` using HuggingFace format `org/repo:quant`. All model and drafter files are loaded through the Hugging Face cache: llama-server resolves the file from the cache and downloads or updates it as needed. Do not use hardcoded `-m` or `-md` file paths.
 
 #### Local HF Cache
 If the model is not in the local hf cache it will be downloaded or updated. The local cache is managed with the `hf` (huggingface-hub) tool from Huggingface, see (https://huggingface.co/docs/huggingface_hub/en/guides/cli) and `hf cache --help`. To list contents of cache
@@ -125,6 +125,19 @@ If the model is not in the local hf cache it will be downloaded or updated. The 
 ```
 hf cache ls --format json | jq .
 ```
+
+#### Speculative Decoding
+
+Speculative decoding is configured per model profile, and the same settings are used in `models.json` and `models.ini`:
+
+| Profile | Type | Drafter | Settings |
+|---|---|---|---|
+| qwen38, swift15 | MTP | Heads built into the main GGUF | `spec-type = draft-mtp`, `spec-draft-n-max = 2` |
+| Inkling2m | DSpark | `dspark-Inkling-2-Mini-Q8_0.gguf` from `unsloth/Inkling-2-Mini-GGUF:Q8_0` | `spec-type = draft-dspark`, `spec-draft-n-max = 3` |
+
+In `models.json`, the Inkling2m drafter is selected with `--hf-repo-draft unsloth/Inkling-2-Mini-GGUF:Q8_0`. In `models.ini`, the equivalent is `hf-repo-draft = unsloth/Inkling-2-Mini-GGUF:Q8_0`. llama-server finds the matching drafter in the HF cache automatically, so no local `.gguf` path is needed.
+
+`--spec-draft-n-max` is clamped to the drafter's trained block size. Inkling 2 Mini uses a block size of 8, so values up to 7 are accepted; the configs use 3.
 
 ### Starting the Server
 
@@ -344,7 +357,7 @@ Other vision-capable models (e.g. models with image input configured in `models.
 
 # Troubleshooting
 
-If the model fails to load the problem is normally insufficient GPU RAM. On my setup I have 64GB shared RAM, half of which made available to GPU (VRAM) by the os. This means I can load models with 30G parameters but limited context of 8192, or smaller models with larger context. You can also try reducing the llama-server memory usage by harsher quantization. I find a smaller batch size (default=2048) e.g. `-b 512` works better.
+If the model fails to load the problem is normally insufficient GPU RAM. On my setup I have 64GB shared RAM, half of which made available to GPU (VRAM) by the os. This means I can load models with 30G parameters but may need a smaller context, e.g. `-c 8192`, or use a smaller model with a larger context. You can also try reducing the llama-server memory usage by harsher quantization. I find a smaller batch size (the configs use `-b 4096`) e.g. `-b 512` works better.
 
 ## Working with coding agents (Pi, OpenCode)
 
