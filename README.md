@@ -1,4 +1,4 @@
-#  Llama.cpp on Fedora with AMD Hardware
+# Llama.cpp on Fedora with AMD Hardware
 
 My Configuration:
 
@@ -22,8 +22,8 @@ Local LLM inference using llama.cpp on AMD Radeon iGPU, text, code generation an
 
 - `build_llamacpp.sh` - Build llama.cpp with Vulkan (default) or ROCm/HIP support
 - `start_server.sh` - Start llama-server with model selection from `models.json`
-- `ocr-ai.py` - Perform OCR on PDF, TIFF, PNG and JPG files using a selected vision model
-- `benchmark.sh` - Run `llama-bench` against the model/parameters hard-coded in the script
+- `ocr-ai.py` - Perform OCR on PDF, TIFF (`.tiff`/`.tif`), PNG and JPG/JPEG files with the bundled LightOnOCR model (`LightOnOCR-2-1B`, hard-coded model name; see the OCR section)
+- `benchmark.sh` - Run `llama-bench` against the model/parameters hard-coded in the script (currently `Qwen3.6-35B-A3B-MTP-GGUF:UD-Q4_K_M` - not one of the configured profiles; edit the script to match your current setup)
 
 ## Configuration Files
 
@@ -132,14 +132,15 @@ Speculative decoding is configured per model profile, and the same settings are 
 
 | Profile | Type | Drafter | Settings |
 |---|---|---|---|
-| qwen38, swift15 | MTP | Heads built into the main GGUF | `spec-type = draft-mtp`, `spec-draft-n-max = 2` |
+| qwen38 | MTP | Heads built into the main GGUF (`blk.*.nextn.*` tensors) | `spec-type = draft-mtp`, `spec-draft-n-max = 2` |
+| swift15 | MTP | Heads built into the `-mtp.gguf` variant of the model (e.g. `...IQ3_S-mtp.gguf`); the standard `.gguf` file does not include the head | `spec-type = draft-mtp`, `spec-draft-n-max = 2` |
 | Inkling2m | DSpark | `dspark-Inkling-2-Mini-Q8_0.gguf` from `unsloth/Inkling-2-Mini-GGUF:Q8_0` | `spec-type = draft-dspark`, `spec-draft-n-max = 3` |
 
 In `models.json`, the Inkling2m drafter is selected with `--hf-repo-draft unsloth/Inkling-2-Mini-GGUF:Q8_0`. In `models.ini`, the equivalent is `hf-repo-draft = unsloth/Inkling-2-Mini-GGUF:Q8_0`. llama-server finds the matching drafter in the HF cache automatically, so no local `.gguf` path is needed.
 
 `--spec-draft-n-max` is clamped to the drafter's trained block size. Inkling 2 Mini uses a block size of 8, so values up to 7 are accepted; the configs use 3.
 
-### Starting the Server
+### Launching the Server
 
 To start the server use one of the models configured in models.json.
 
@@ -170,12 +171,11 @@ Usage: `start_server.sh [-m|--model PROFILE] [-c|--context SIZE] [-s|--select] [
 - `-r, --routing` - Start in router mode (no model loaded, Pi requests on demand). The profile's `options` must include `--models-preset <ini>`; per-model settings (including context size) then come from that INI file, so `-c` is ignored
 - `--host <addr>` - Override host binding address (default: 0.0.0.0)
 - `--port <port>` - Override listening port (default: 8080)
-- `-f, --force-download` - Deprecated; models are always checked against the local cache and downloaded/updated as needed
 - `-h, --help` - Display this help message
 
 Any extra flags are passed through to llama-server.
 
-# Adding Models to models.json
+## Adding Models to models.json
 
 Use the `--new` flag to add a profile interactively:
 
@@ -210,7 +210,7 @@ Alternatively, edit `models.json` manually to add a new profile e.g.:
 - `comment` - Short description of model capabilities (displayed in listings and menus)
 - `options` - Additional llama-server flags
 
-# Examples
+## Examples
 
 ## Router Mode (for Pi)
 
@@ -353,9 +353,9 @@ Then, inside Pi:
 
 **NOTE: the LightOnOCR model is optimized for scans at 200dpi using normal fonts. For small fonts, math or handwritten text use 300dpi. This applies to the scanner as well as the `--dpi` parameter of the script.**
 
-Other vision-capable models (e.g. models with image input configured in `models.ini`) also work with the same python script.
+Note: the request payload is hard-coded to `LightOnOCR-2-1B`, so the script only works against a server that exposes that model name (i.e. the LightOn profile). In the default router mode the router ID is the INI section name (e.g. `LightOn`), so use `./start_server.sh -m LightOn` rather than the default routing profile, or point the script at a single-model server. The OCR script is not a generic vision-model tool.
 
-# Troubleshooting
+## Troubleshooting
 
 If the model fails to load the problem is normally insufficient GPU RAM. On my setup I have 64GB shared RAM, half of which made available to GPU (VRAM) by the os. This means I can load models with 30G parameters but may need a smaller context, e.g. `-c 8192`, or use a smaller model with a larger context. You can also try reducing the llama-server memory usage by harsher quantization. I find a smaller batch size (the configs use `-b 4096`) e.g. `-b 512` works better.
 
