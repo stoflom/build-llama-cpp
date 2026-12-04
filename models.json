@@ -8,8 +8,9 @@
       "options": [
         "-fa on",
         "-ctk q8_0",
-        "-ctv q4_0",
-        "-b 4096",
+        "-ctv q8_0",
+        "-b 2048",
+        "-ub 2048",
         "--temp 1.0",
         "--top-k 20",
         "--top-p 0.95",
@@ -42,7 +43,7 @@
         "--allow-unauthenticated-tools"
       ]
     },
-      "Inkling2m": {
+    "Inkling2m": {
       "default": false,
       "model": "unsloth/Inkling-2-Mini-GGUF:UD-Q4_K_XL",
       "context": 163840,
@@ -63,7 +64,29 @@
         "--spec-draft-n-max 3"
       ]
     },
-     "LightOn": {
+    "qwen4": {
+      "default": false,
+      "model": "unsloth/Qwen4-35B-A3B-GGUF:UD-Q4_K_XL",
+      "context": 131072,
+      "comment": "General purpose, MOE, faster, thinking",
+      "options": [
+        "-fa on",
+        "-ctk q8_0",
+        "-ctv q8_0",
+        "-b 2048",
+        "-ub 2048",
+        "--temp 1.0",
+        "--top-k 20",
+        "--top-p 0.95",
+        "--min-p 0.0",
+        "--tools all",
+        "--allow-unauthenticated-tools",
+        "--spec-type draft-mtp",
+        "--spec-draft-n-max 2",
+        "-ot per_layer_token_embd=CPU"
+      ]
+    },
+    "LightOn": {
       "model": "staghado/LightOnOCR-2-1B-Q8_0-GGUF",
       "context": 16384,
       "comment": "OCR specialist, text and image",
