@@ -1,112 +1,56 @@
 {
-  "models": {
-   "qwen38": {
-      "default": false,
-      "model": "unsloth/Qwen3.8-27B-GGUF:UD-Q4_K_XL",
-      "context": 163840,
-      "comment": "General purpose, dense, slow, various thinking levels",
-      "options": [
-        "-fa on",
-        "-ctk q8_0",
-        "-ctv q8_0",
-        "-b 2048",
-        "-ub 2048",
-        "--temp 1.0",
-        "--top-k 20",
-        "--top-p 0.95",
-        "--min_p 0.0",
-        "--presence_penalty 0.0",
-        "--repeat_penalty 1.0",
-        "--spec-type draft-mtp",
-        "--spec-draft-n-max 2",
-        "--tools all",
-        "--allow-unauthenticated-tools"
+  "providers": {
+    "llama.cpp": {
+      "baseUrl": "http://127.0.0.1:8080/v1",
+      "api": "openai-completions",
+      "apiKey": "llama",
+      "models": [
+        {
+          "id": "qwen38",
+          "contextWindow": 163840,
+          "maxTokens": 16384,
+          "reasoning": true,
+          "thinkingLevelMap": {
+            "off": "off",
+            "minimal": null,
+            "low": "low",
+            "medium": "medium",
+            "high": null,
+            "xhigh": "xhigh",
+            "max": null
+          }
+        },
+        {
+          "id": "Inkling2m",
+          "contextWindow": 163840,
+          "maxTokens": 16384,
+          "reasoning": true,
+          "thinkingLevelMap": {
+            "off": "minimal",
+            "minimal": "minimal",
+            "low": "low",
+            "medium": "medium",
+            "high": "high",
+            "xhigh": "xhigh",
+            "max": null
+          }
+        },
+        {
+          "id": "qwen4",
+          "contextWindow": 163840,
+          "maxTokens": 16384,
+          "reasoning": true,
+          "thinkingLevelMap": {
+            "off": "off",
+            "minimal": null,
+            "low": "low",
+            "medium": null,
+            "high": "high",
+            "xhigh": "xhigh",
+            "max": null
+          }
+        }
       ]
-    },
-   "swift15": {
-      "default": false,
-      "model": "ukisai/Swift-1.5-Qwen3.8-27B-GSQ-RCO-GGUF:IQ3_S",
-      "context": 163840,
-      "comment": "General purpose, dense, faster, various thinking levels",
-      "options": [
-        "-fa on",
-        "-b 4096",
-        "--temp 1.0",
-        "--top-k 20",
-        "--top-p 0.95",
-        "--min_p 0.0",
-        "--presence_penalty 0.0",
-        "--repeat_penalty 1.0",
-        "--spec-type draft-mtp",
-        "--spec-draft-n-max 2",
-        "--tools all",
-        "--allow-unauthenticated-tools"
-      ]
-    },
-    "Inkling2m": {
-      "default": false,
-      "model": "unsloth/Inkling-2-Mini-GGUF:UD-Q4_K_XL",
-      "context": 163840,
-      "comment": "General purpose, MOE, faster, thinking",
-      "options": [
-        "-fa on",
-        "-b 4096",
-        "--temp 1.0",
-        "--top-k 0",
-        "--top-p 1.0",
-        "--min_p 0.0",
-        "--presence_penalty 0.0",
-        "--repeat_penalty 1.0",
-        "--tools all",
-        "--allow-unauthenticated-tools",
-        "--hf-repo-draft unsloth/Inkling-2-Mini-GGUF:Q8_0",
-        "--spec-type draft-dspark",
-        "--spec-draft-n-max 3"
-      ]
-    },
-    "qwen4": {
-      "default": false,
-      "model": "unsloth/Qwen4-35B-A3B-GGUF:UD-Q4_K_XL",
-      "context": 131072,
-      "comment": "General purpose, MOE, faster, thinking",
-      "options": [
-        "-fa on",
-        "-ctk q8_0",
-        "-ctv q8_0",
-        "-b 2048",
-        "-ub 2048",
-        "--temp 1.0",
-        "--top-k 20",
-        "--top-p 0.95",
-        "--min-p 0.0",
-        "--tools all",
-        "--allow-unauthenticated-tools",
-        "--spec-type draft-mtp",
-        "--spec-draft-n-max 2",
-        "-ot per_layer_token_embd=CPU"
-      ]
-    },
-    "LightOn": {
-      "model": "staghado/LightOnOCR-2-1B-Q8_0-GGUF",
-      "context": 16384,
-      "comment": "OCR specialist, text and image",
-      "options": [
-        "-fa on",
-        "--temp 0.2",
-        "--top-k 0",
-        "--top-p 0.9"
-      ],
-      "default": false
-    },
-    "routing": {
-      "model": null,
-      "comment": "Router mode – let agent request any model on demand, options from models.ini",
-      "options": [
-        "--models-preset ../models.ini",
-        "--models-max 1",
-        "--allow-unauthenticated-tools"
-      ],
-      "default": true
     }
   }
 }
