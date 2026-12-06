@@ -259,7 +259,7 @@ In router mode, no model is loaded initially. Pi uses `/llama` to load and unloa
 Define the router as a custom provider in `~/.pi/agent/models.json`. Pi retrieves the available model IDs from the router's `/v1/models` endpoint:
 
 ```bash
-curl http://localhost:8080/v1/models
+curl http://localhost:8080/v1/models | jq .
 ```
 
 For models defined in `models.ini`, the router ID is the **INI section name** (e.g. `qwen38`, `swift15`, `Inkling2m`, `LightOn`). Use the exact name returned by `/v1/models` in the `id` field of the Pi config:
