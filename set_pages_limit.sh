@@ -13,5 +13,9 @@
 #  --args="ttm.pages_limit=10485760 ttm.page_pool_size=10485760"
 #
 # For 34GB
+#sudo grubby --update-kernel=ALL \
+#  --args="ttm.pages_limit=9437184 ttm.page_pool_size=9437184"
+#
+# For 44GB (recommended by Gemini since it is only a ceiling)
 sudo grubby --update-kernel=ALL \
-  --args="ttm.pages_limit=9437184 ttm.page_pool_size=9437184"
+  --args="ttm.pages_limit=11534336 ttm.page_pool_size=11534336"
