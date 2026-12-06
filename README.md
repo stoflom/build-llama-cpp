@@ -29,6 +29,8 @@ Apply and verify (see `set_pages_limit.sh` for alternatives such as 34GB/40GB):
 
 ```bash
 sudo grubby --update-kernel=ALL --args="ttm.pages_limit=11534336 ttm.page_pool_size=11534336"
+# or:
+source set_pages_limit.sh
 # reboot, then check:
 cat /sys/module/ttm/parameters/pages_limit
 ```
