@@ -2,9 +2,10 @@
 
 My Configuration:
 
-- Fedora 44 (latest workstation edition)
-- AMD Ryzen 9 PRO 8945HS
-- 64GB RAM, VRAM  configured to AUTO in BIOS
+- Fedora 45 (latest workstation edition)
+- AMD Ryzen 9 PRO 8945HS (Radeon 780M iGPU, gfx1103)
+- 64GB RAM, VRAM configured to AUTO in BIOS
+- 44GB GTT memory limit for the iGPU via kernel boot parameters (see below)
 - AMD ROCm etc. see the llama.cpp documentation for the current HIP/ROCm build requirements.
 
 By default the script builds GPU support on Vulkan rather than ROCm/HIP. On my setup, performance is similar but Vulkan seems more stable.
@@ -13,6 +14,24 @@ By default the script builds GPU support on Vulkan rather than ROCm/HIP. On my s
 
 I find that setting `PERFORMANCE` mode in bios, and GPU VRAM to `auto` causes the GPU to run better as well
 as cooler!
+
+## GTT Memory (iGPU shared memory)
+
+Since the Radeon 780M is an iGPU, model memory comes from shared system RAM managed by the TTM GPU memory manager. On Fedora 45 the kernel uses the standard `ttm` module (not `amdttm`), and I limit the GPU-visible pool to **44GB** via kernel boot parameters:
+
+```
+ttm.pages_limit=11534336 ttm.page_pool_size=11534336
+```
+
+(11534336 pages × 4KB = 44 GiB; the limit is only a ceiling, not a preallocation.)
+
+Apply and verify (see `set_pages_limit.sh` for alternatives such as 34GB/40GB):
+
+```bash
+sudo grubby --update-kernel=ALL --args="ttm.pages_limit=11534336 ttm.page_pool_size=11534336"
+# reboot, then check:
+cat /sys/module/ttm/parameters/pages_limit
+```
 
 ## Overview
 
@@ -24,6 +43,7 @@ Local LLM inference using llama.cpp on AMD Radeon iGPU, text, code generation an
 - `start_server.sh` - Start llama-server with model selection from `models.json`
 - `ocr-ai.py` - Perform OCR on PDF, TIFF (`.tiff`/`.tif`), PNG and JPG/JPEG files with the bundled LightOnOCR model (`LightOnOCR-2-1B`, hard-coded model name; see the OCR section)
 - `benchmark.sh` - Run `llama-bench` against the model/parameters hard-coded in the script (currently `Qwen3.6-35B-A3B-MTP-GGUF:UD-Q4_K_M` - not one of the configured profiles; edit the script to match your current setup)
+- `set_pages_limit.sh` - Set the TTM/GTT memory ceiling for the iGPU via `grubby` kernel boot arguments (see the GTT Memory section)
 
 ## Configuration Files
 
@@ -35,6 +55,7 @@ Local LLM inference using llama.cpp on AMD Radeon iGPU, text, code generation an
 - **qwen38** (Qwen3.8 27B, dense) - Best for complex coding and reasoning, but much slower; supports MTP speculative decoding
 - **swift15** (Swift 1.5 Qwen3.8 27B, IQ3_S) - Faster variant of qwen38 for general purpose work, with the same thinking levels and MTP speculative decoding
 - **Inkling2m** (Inkling 2 Mini, MoE, UD-Q4_K_XL) - Fast general purpose MoE model with thinking and DSpark speculative decoding; the Q8_0 DSpark drafter is loaded from the same HF repo
+- **qwen4** (Qwen4 35B-A3B, MoE, UD-Q4_K_XL) - Fast general purpose MoE model with thinking and MTP speculative decoding; runs with mmap/lazy loading and token embeddings offloaded to CPU (`-ot per_layer_token_embd=CPU`) to save GPU memory
 - **LightOn** (LightOnOCR 2 1B) - OCR specialist for scanned documents
 - **routing** (default) - Router mode for Pi/agents, loads models on demand (see [ROUTER_MODE.md](ROUTER_MODE.md))
 
@@ -113,6 +134,7 @@ The `models.json` config file defines named profiles with their own parameters. 
 - **qwen38** - Qwen3.8 27B (General purpose, dense, slow, various thinking levels)
 - **swift15** - Swift 1.5 Qwen3.8 27B IQ3_S (General purpose, dense, faster, various thinking levels)
 - **Inkling2m** - Inkling 2 Mini UD-Q4_K_XL (General purpose, MoE, faster, thinking, DSpark speculative decoding)
+- **qwen4** - Qwen4 35B-A3B UD-Q4_K_XL (General purpose, MoE, faster, thinking, MTP speculative decoding, embeddings on CPU)
 - **LightOn** - LightOnOCR 2 1B (OCR specialist, text and image)
 
 ### Model Loading
@@ -135,6 +157,7 @@ Speculative decoding is configured per model profile, and the same settings are 
 | qwen38 | MTP | Heads built into the main GGUF (`blk.*.nextn.*` tensors) | `spec-type = draft-mtp`, `spec-draft-n-max = 2` |
 | swift15 | MTP | Heads built into the `-mtp.gguf` variant of the model (e.g. `...IQ3_S-mtp.gguf`); the standard `.gguf` file does not include the head | `spec-type = draft-mtp`, `spec-draft-n-max = 2` |
 | Inkling2m | DSpark | `dspark-Inkling-2-Mini-Q8_0.gguf` from `unsloth/Inkling-2-Mini-GGUF:Q8_0` | `spec-type = draft-dspark`, `spec-draft-n-max = 3` |
+| qwen4 | MTP | Heads built into the main GGUF | `spec-type = draft-mtp`, `spec-draft-n-max = 2` |
 
 In `models.json`, the Inkling2m drafter is selected with `--hf-repo-draft unsloth/Inkling-2-Mini-GGUF:Q8_0`. In `models.ini`, the equivalent is `hf-repo-draft = unsloth/Inkling-2-Mini-GGUF:Q8_0`. llama-server finds the matching drafter in the HF cache automatically, so no local `.gguf` path is needed.
 
@@ -278,6 +301,13 @@ For models defined in `models.ini`, the router ID is the **INI section name** (e
           "reasoning": true
         },
         {
+          "id": "qwen4",
+          "name": "Qwen4 35B-A3B (MoE, fast)",
+          "contextWindow": 128000,
+          "maxTokens": 8192,
+          "reasoning": true
+        },
+        {
           "id": "LightOn",
           "name": "LightOnOCR 2 1B (OCR)",
           "contextWindow": 16384,
@@ -357,10 +387,10 @@ Note: the request payload is hard-coded to `LightOnOCR-2-1B`, so the script only
 
 ## Troubleshooting
 
-If the model fails to load the problem is normally insufficient GPU RAM. On my setup I have 64GB shared RAM, half of which made available to GPU (VRAM) by the os. This means I can load models with 30G parameters but may need a smaller context, e.g. `-c 8192`, or use a smaller model with a larger context. You can also try reducing the llama-server memory usage by harsher quantization. I find a smaller batch size (the configs use `-b 4096`) e.g. `-b 512` works better.
+If the model fails to load the problem is normally insufficient GPU RAM. On my setup I have 64GB shared RAM, of which 44GB is made available to the iGPU via the TTM pages limit (see the GTT Memory section). This means I can load models with 30G parameters but may need a smaller context, e.g. `-c 8192`, or use a smaller model with a larger context. You can also try reducing the llama-server memory usage by harsher quantization. I find a smaller batch size (the configs use `-b 4096`) e.g. `-b 512` works better.
 
 ## Working with coding agents (Pi, OpenCode)
 
-`swift15` is a good balance for general purpose and coding tasks: it is faster than `qwen38` and supports the same thinking levels. `qwen38` is better for complex coding and reasoning but much slower. `Inkling2m` is a fast MoE option for lighter work. On ROCm/HIP, GPU hangs can occur after extended use — this appears to be driver instability rather than memory pressure. Smaller models and OCR workloads are very stable.
+`swift15` is a good balance for general purpose and coding tasks: it is faster than `qwen38` and supports the same thinking levels. `qwen38` is better for complex coding and reasoning but much slower. `Inkling2m` and `qwen4` are fast MoE options for lighter work; `qwen4` offloads token embeddings to CPU, which keeps more of the model in GPU memory. On ROCm/HIP, GPU hangs can occur after extended use — this appears to be driver instability rather than memory pressure. Smaller models and OCR workloads are very stable.
 
 For Pi integration, use router mode (see [ROUTER_MODE.md](ROUTER_MODE.md) and [Router Mode (for Pi)](#router-mode-for-pi)): start the server with `./start_server.sh` (routing is the default profile) or `./start_server.sh -r`, define the provider in `~/.pi/agent/models.json`, configure Pi with `/login llama.cpp`, and use `/llama` to load models on demand.
