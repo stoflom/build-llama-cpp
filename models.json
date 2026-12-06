@@ -9,18 +9,21 @@
         "-fa on",
         "-ctk q8_0",
         "-ctv q8_0",
-        "-b 2048",
-        "-ub 2048",
+        "-b 1024",
+        "-ub 512",
         "--temp 1.0",
         "--top-k 20",
         "--top-p 0.95",
-        "--min_p 0.0",
-        "--presence_penalty 0.0",
-        "--repeat_penalty 1.0",
+        "--min-p 0.0",
+        "--presence-penalty 0.0",
+        "--repeat-penalty 1.0",
         "--spec-type draft-mtp",
         "--spec-draft-n-max 2",
         "--tools all",
-        "--allow-unauthenticated-tools"
+        "--allow-unauthenticated-tools",
+        "--cache-ram 8192",
+        "--ctx-checkpoints 2",
+        "--parallel 1"
       ]
     },
    "swift15": {
@@ -30,17 +33,20 @@
       "comment": "General purpose, dense, faster, various thinking levels",
       "options": [
         "-fa on",
-        "-b 4096",
+        "-b 1024",
         "--temp 1.0",
         "--top-k 20",
         "--top-p 0.95",
-        "--min_p 0.0",
-        "--presence_penalty 0.0",
-        "--repeat_penalty 1.0",
+        "--min-p 0.0",
+        "--presence-penalty 0.0",
+        "--repeat-penalty 1.0",
         "--spec-type draft-mtp",
         "--spec-draft-n-max 2",
         "--tools all",
-        "--allow-unauthenticated-tools"
+        "--allow-unauthenticated-tools",
+        "--cache-ram 8192",
+        "--ctx-checkpoints 2",
+        "--parallel 1"
       ]
     },
     "Inkling2m": {
@@ -50,18 +56,21 @@
       "comment": "General purpose, MOE, faster, thinking",
       "options": [
         "-fa on",
-        "-b 4096",
+        "-b 1024",
         "--temp 1.0",
         "--top-k 0",
         "--top-p 1.0",
-        "--min_p 0.0",
-        "--presence_penalty 0.0",
-        "--repeat_penalty 1.0",
+        "--min-p 0.0",
+        "--presence-penalty 0.0",
+        "--repeat-penalty 1.0",
         "--tools all",
         "--allow-unauthenticated-tools",
         "--hf-repo-draft unsloth/Inkling-2-Mini-GGUF:Q8_0",
         "--spec-type draft-dspark",
-        "--spec-draft-n-max 3"
+        "--spec-draft-n-max 3",
+        "--cache-ram 8192",
+        "--ctx-checkpoints 2",
+        "--parallel 1"
       ]
     },
     "qwen4": {
@@ -73,8 +82,8 @@
         "-fa on",
         "-ctk q8_0",
         "-ctv q8_0",
-        "-b 2048",
-        "-ub 2048",
+        "-b 1024",
+        "-ub 512",
         "--temp 1.0",
         "--top-k 20",
         "--top-p 0.95",
@@ -85,7 +94,10 @@
         "--spec-draft-n-max 2",
         "--load-mode mmap",
         "--lazy-mode on",
-        "-ot per_layer_token_embd=CPU"
+        "-ot per_layer_token_embd=CPU",
+        "--cache-ram 8192",
+        "--ctx-checkpoints 2",
+        "--parallel 1"
       ]
     },
     "LightOn": {
@@ -94,9 +106,11 @@
       "comment": "OCR specialist, text and image",
       "options": [
         "-fa on",
+        "-b 1024",
         "--temp 0.2",
         "--top-k 0",
-        "--top-p 0.9"
+        "--top-p 0.9",
+        "--cache-ram 0"
       ],
       "default": false
     },
