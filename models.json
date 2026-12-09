@@ -100,6 +100,33 @@
         "--parallel 1"
       ]
     },
+      "qwen4-ista": {
+      "default": false,
+      "model": "ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF:IQ3_XXS",
+      "context": 196608,
+      "comment": "General purpose, MOE, faster, thinking",
+      "options": [
+        "-fa on",
+        "-ctk q8_0",
+        "-ctv q8_0",
+        "-b 1024",
+        "-ub 512",
+        "--temp 1.0",
+        "--top-k 20",
+        "--top-p 0.95",
+        "--min-p 0.0",
+        "--tools all",
+        "--allow-unauthenticated-tools",
+        "--spec-type draft-mtp",
+        "--spec-draft-n-max 2",
+        "--load-mode mmap",
+        "--lazy-mode on",
+        "-ot per_layer_token_embd=CPU",
+        "--cache-ram 8192",
+        "--ctx-checkpoints 2",
+        "--parallel 1"
+      ]
+    },
     "LightOn": {
       "model": "staghado/LightOnOCR-2-1B-Q8_0-GGUF",
       "context": 16384,
