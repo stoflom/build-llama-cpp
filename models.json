@@ -76,7 +76,7 @@
     "qwen4": {
       "default": false,
       "model": "unsloth/Qwen4-35B-A3B-GGUF:UD-Q4_K_XL",
-      "context": 163840,
+      "context": 196608,
       "comment": "General purpose, MOE, faster, thinking",
       "options": [
         "-fa on",
