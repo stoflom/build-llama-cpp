@@ -1,54 +1,5 @@
 {
   "models": {
-   "qwen38": {
-      "default": false,
-      "model": "unsloth/Qwen3.8-27B-GGUF:UD-Q4_K_XL",
-      "context": 163840,
-      "comment": "General purpose, dense, slow, various thinking levels",
-      "options": [
-        "-fa on",
-        "-ctk q8_0",
-        "-ctv q8_0",
-        "-b 1024",
-        "-ub 512",
-        "--temp 1.0",
-        "--top-k 20",
-        "--top-p 0.95",
-        "--min-p 0.0",
-        "--presence-penalty 0.0",
-        "--repeat-penalty 1.0",
-        "--spec-type draft-mtp",
-        "--spec-draft-n-max 2",
-        "--tools all",
-        "--allow-unauthenticated-tools",
-        "--cache-ram 8192",
-        "--ctx-checkpoints 2",
-        "--parallel 1"
-      ]
-    },
-   "swift15": {
-      "default": false,
-      "model": "ukisai/Swift-1.5-Qwen3.8-27B-GSQ-RCO-GGUF:IQ3_S",
-      "context": 163840,
-      "comment": "General purpose, dense, faster, various thinking levels",
-      "options": [
-        "-fa on",
-        "-b 1024",
-        "--temp 1.0",
-        "--top-k 20",
-        "--top-p 0.95",
-        "--min-p 0.0",
-        "--presence-penalty 0.0",
-        "--repeat-penalty 1.0",
-        "--spec-type draft-mtp",
-        "--spec-draft-n-max 2",
-        "--tools all",
-        "--allow-unauthenticated-tools",
-        "--cache-ram 8192",
-        "--ctx-checkpoints 2",
-        "--parallel 1"
-      ]
-    },
     "Inkling2m": {
       "default": false,
       "model": "unsloth/Inkling-2-Mini-GGUF:UD-Q4_K_XL",
