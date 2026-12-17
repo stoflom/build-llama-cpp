@@ -173,6 +173,8 @@ Use the helper script (it downloads the required files and creates the `00002-of
 ./fix-ISTA-Qwen4.sh
 ```
 
+**Note:** The script downloads the Q8_0 (8-bit) n-gram table (`ngram/Qwen4-35B-A3B-ngram-Q8_0.gguf`, 21.76 GB). The higher-precision variant is **BF16**, not FP16: `ngram/Qwen4-35B-A3B-ngram-BF16.gguf` (40.96 GB), which the model card recommends and used for all reported results. To use it, change the `--include` pattern and symlink target in `fix-ISTA-Qwen4.sh` accordingly.
+
 Then start the model as usual:
 
 ```bash
