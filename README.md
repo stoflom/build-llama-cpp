@@ -51,13 +51,13 @@ Local LLM inference using llama.cpp on AMD Radeon iGPU, text, code generation an
 
 - `models.json` - Named model profiles (HF model, context, options) used by `start_server.sh`
 - `models.ini` - Per-model parameters for router mode (HF repo, drafter, context size, sampling); see [ROUTER_MODE.md](ROUTER_MODE.md)
+- `fix-ISTA-Qwen4.sh` - Download helper for the ISTA Qwen4 IQ3_XXS model and its n-gram table
 
 ## Model Comparison
 
-- **qwen38** (Qwen3.8 27B, dense) - Best for complex coding and reasoning, but much slower; supports MTP speculative decoding
-- **swift15** (Swift 1.5 Qwen3.8 27B, IQ3_S) - Faster variant of qwen38 for general purpose work, with the same thinking levels and MTP speculative decoding
 - **Inkling2m** (Inkling 2 Mini, MoE, UD-Q4_K_XL) - Fast general purpose MoE model with thinking and DSpark speculative decoding; the Q8_0 DSpark drafter is loaded from the same HF repo
 - **qwen4** (Qwen4 35B-A3B, MoE, UD-Q4_K_XL) - Fast general purpose MoE model with thinking and MTP speculative decoding; runs with mmap/lazy loading and token embeddings offloaded to CPU (`-ot per_layer_token_embd=CPU`) to save GPU memory
+- **qwen4-ista** (ISTA Qwen4 35B-A3B GSQ-RCO, IQ3_XXS) - Smaller ISTA-DASLab quant of Qwen4 for tighter VRAM; uses the same runtime options as `qwen4` and MTP speculative decoding, but needs a manual n-gram table setup (see [ISTA Qwen4 setup](#ista-qwen4-setup))
 - **LightOn** (LightOnOCR 2 1B) - OCR specialist for scanned documents
 - **routing** (default) - Router mode for Pi/agents, loads models on demand (see [ROUTER_MODE.md](ROUTER_MODE.md))
 
@@ -133,10 +133,9 @@ The script clones llama.cpp into `./llama.cpp` if not present, then fetches and 
 The `models.json` config file defines named profiles with their own parameters. Each profile has a unique identifier to be used with `-m`. The default profile is marked with `"default": true`. Current profiles:
 
 - **routing** (default) - Router mode, no model loaded, Pi requests models on demand; its `options` must include `--models-preset <ini>` pointing at the INI preset (see [ROUTER_MODE.md](ROUTER_MODE.md))
-- **qwen38** - Qwen3.8 27B (General purpose, dense, slow, various thinking levels)
-- **swift15** - Swift 1.5 Qwen3.8 27B IQ3_S (General purpose, dense, faster, various thinking levels)
 - **Inkling2m** - Inkling 2 Mini UD-Q4_K_XL (General purpose, MoE, faster, thinking, DSpark speculative decoding)
 - **qwen4** - Qwen4 35B-A3B UD-Q4_K_XL (General purpose, MoE, faster, thinking, MTP speculative decoding, embeddings on CPU)
+- **qwen4-ista** - ISTA Qwen4 35B-A3B IQ3_XXS (Smaller Qwen4 quant for tighter VRAM; same options as qwen4, requires n-gram table setup)
 - **LightOn** - LightOnOCR 2 1B (OCR specialist, text and image)
 
 ### Model Loading
@@ -156,14 +155,29 @@ Speculative decoding is configured per model profile, and the same settings are 
 
 | Profile | Type | Drafter | Settings |
 |---|---|---|---|
-| qwen38 | MTP | Heads built into the main GGUF (`blk.*.nextn.*` tensors) | `spec-type = draft-mtp`, `spec-draft-n-max = 2` |
-| swift15 | MTP | Heads built into the `-mtp.gguf` variant of the model (e.g. `...IQ3_S-mtp.gguf`); the standard `.gguf` file does not include the head | `spec-type = draft-mtp`, `spec-draft-n-max = 2` |
 | Inkling2m | DSpark | `dspark-Inkling-2-Mini-Q8_0.gguf` from `unsloth/Inkling-2-Mini-GGUF:Q8_0` | `spec-type = draft-dspark`, `spec-draft-n-max = 3` |
 | qwen4 | MTP | Heads built into the main GGUF | `spec-type = draft-mtp`, `spec-draft-n-max = 2` |
+| qwen4-ista | MTP | Heads built into the main GGUF (same as qwen4) | `spec-type = draft-mtp`, `spec-draft-n-max = 2` |
 
 In `models.json`, the Inkling2m drafter is selected with `--hf-repo-draft unsloth/Inkling-2-Mini-GGUF:Q8_0`. In `models.ini`, the equivalent is `hf-repo-draft = unsloth/Inkling-2-Mini-GGUF:Q8_0`. llama-server finds the matching drafter in the HF cache automatically, so no local `.gguf` path is needed.
 
 `--spec-draft-n-max` is clamped to the drafter's trained block size. Inkling 2 Mini uses a block size of 8, so values up to 7 are accepted; the configs use 3.
+
+### ISTA Qwen4 setup
+
+`qwen4-ista` uses the `ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF` IQ3_XXS quant. Unlike the unsloth Qwen4 profile, it also requires the n-gram lookup table file to be present in the local HF cache and linked into the expected location.
+
+Use the helper script (it downloads the required files and creates the `00002-of-00002` symlink in the HF snapshot):
+
+```bash
+./fix-ISTA-Qwen4.sh
+```
+
+Then start the model as usual:
+
+```bash
+./start_server.sh -m qwen4-ista
+```
 
 ### Launching the Server
 
@@ -187,7 +201,7 @@ To start the server use one of the models configured in models.json.
 
 Usage: `start_server.sh [-m|--model PROFILE] [-c|--context SIZE] [-s|--select] [-l|--list] [-p|--print] [-n|--new] [-r|--routing] [--host HOST] [--port PORT] [extra_flags...]`
 
-- `-m, --model <profile>` - Model profile key (e.g. qwen38, swift15, Inkling2m, LightOn)
+- `-m, --model <profile>` - Model profile key (e.g. Inkling2m, qwen4, qwen4-ista, LightOn)
 - `-c, --context <num>` - Override context size from profile
 - `-s, --select` - Interactive model selection menu
 - `-l, --list` - Validate `models.json` and list available profiles
@@ -273,29 +287,6 @@ For models defined in `models.ini`, the router ID is the **INI section name** (e
       "apiKey": "llama",
       "models": [
         {
-          "id": "qwen38",
-          "name": "Qwen3.8 27B (General Purpose, dense)",
-          "contextWindow": 128000,
-          "maxTokens": 8192,
-          "reasoning": true,
-          "thinkingLevelMap": {
-            "off": "off",
-            "minimal": null,
-            "low": "low",
-            "medium": "medium",
-            "high": null,
-            "xhigh": "xhigh",
-            "max": null
-          }
-        },
-        {
-          "id": "swift15",
-          "name": "Swift 1.5 Qwen3.8 27B (Faster)",
-          "contextWindow": 128000,
-          "maxTokens": 8192,
-          "reasoning": true
-        },
-        {
           "id": "Inkling2m",
           "name": "Inkling 2 Mini (MoE, fast)",
           "contextWindow": 128000,
@@ -305,6 +296,13 @@ For models defined in `models.ini`, the router ID is the **INI section name** (e
         {
           "id": "qwen4",
           "name": "Qwen4 35B-A3B (MoE, fast)",
+          "contextWindow": 128000,
+          "maxTokens": 8192,
+          "reasoning": true
+        },
+        {
+          "id": "qwen4-ista",
+          "name": "ISTA Qwen4 35B-A3B IQ3_XXS (MoE, smaller)",
           "contextWindow": 128000,
           "maxTokens": 8192,
           "reasoning": true
