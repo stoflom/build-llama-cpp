@@ -52,9 +52,11 @@ Local LLM inference using llama.cpp on AMD Radeon iGPU, text, code generation an
 - `models.json` - Named model profiles (HF model, context, options) used by `start_server.sh`
 - `models.ini` - Per-model parameters for router mode (HF repo, drafter, context size, sampling); see [ROUTER_MODE.md](ROUTER_MODE.md)
 - `fix-ISTA-Qwen4.sh` - Download helper for the ISTA Qwen4 IQ3_XXS model and its n-gram table
+- `pi-models.json` - Ready-made Pi provider config for the router (copy to `~/.pi/agent/models.json`); see [Configuring Pi](#configuring-pi)
 
 ## Model Comparison
 
+- **glimmer15** (Muse-Glimmer-1.5-30B, dense, UD-Q4_K_XL) - Coding model with thinking and DFlash2 speculative decoding; 262144 context
 - **Inkling2m** (Inkling 2 Mini, MoE, UD-Q4_K_XL) - Fast general purpose MoE model with thinking and DSpark speculative decoding; the Q8_0 DSpark drafter is loaded from the same HF repo
 - **qwen4** (Qwen4 35B-A3B, MoE, UD-Q4_K_XL) - Fast general purpose MoE model with thinking and MTP speculative decoding; runs with mmap/lazy loading and token embeddings offloaded to CPU (`-ot per_layer_token_embd=CPU`) to save GPU memory
 - **qwen4-ista** (ISTA Qwen4 35B-A3B GSQ-RCO, IQ3_XXS) - Smaller ISTA-DASLab quant of Qwen4 for tighter VRAM; uses the same runtime options as `qwen4` and MTP speculative decoding, but needs a manual n-gram table setup (see [ISTA Qwen4 setup](#ista-qwen4-setup))
@@ -133,6 +135,7 @@ The script clones llama.cpp into `./llama.cpp` if not present, then fetches and 
 The `models.json` config file defines named profiles with their own parameters. Each profile has a unique identifier to be used with `-m`. The default profile is marked with `"default": true`. Current profiles:
 
 - **routing** (default) - Router mode, no model loaded, Pi requests models on demand; its `options` must include `--models-preset <ini>` pointing at the INI preset (see [ROUTER_MODE.md](ROUTER_MODE.md))
+- **glimmer15** - Muse-Glimmer-1.5-30B UD-Q4_K_XL (Coding, dense, thinking, DFlash2 speculative decoding)
 - **Inkling2m** - Inkling 2 Mini UD-Q4_K_XL (General purpose, MoE, faster, thinking, DSpark speculative decoding)
 - **qwen4** - Qwen4 35B-A3B UD-Q4_K_XL (General purpose, MoE, faster, thinking, MTP speculative decoding, embeddings on CPU)
 - **qwen4-ista** - ISTA Qwen4 35B-A3B IQ3_XXS (Smaller Qwen4 quant for tighter VRAM; same options as qwen4, requires n-gram table setup)
@@ -158,6 +161,7 @@ Speculative decoding is configured per model profile, and the same settings are 
 | Inkling2m | DSpark | `dspark-Inkling-2-Mini-Q8_0.gguf` from `unsloth/Inkling-2-Mini-GGUF:Q8_0` | `spec-type = draft-dspark`, `spec-draft-n-max = 3` |
 | qwen4 | MTP | Heads built into the main GGUF | `spec-type = draft-mtp`, `spec-draft-n-max = 2` |
 | qwen4-ista | MTP | Heads built into the main GGUF (same as qwen4) | `spec-type = draft-mtp`, `spec-draft-n-max = 2` |
+| glimmer15 | DFlash2 | No separate drafter repo (`--hf-repo-draft` not used) | `spec-type = draft-dflash2`, `spec-draft-n-max = 7` |
 
 In `models.json`, the Inkling2m drafter is selected with `--hf-repo-draft unsloth/Inkling-2-Mini-GGUF:Q8_0`. In `models.ini`, the equivalent is `hf-repo-draft = unsloth/Inkling-2-Mini-GGUF:Q8_0`. llama-server finds the matching drafter in the HF cache automatically, so no local `.gguf` path is needed.
 
@@ -190,7 +194,7 @@ To start the server use one of the models configured in models.json.
 ./start_server.sh
 
 # Start server with a specific model (non-router mode)
-./start_server.sh -m qwen38
+./start_server.sh -m qwen4
 
 #or list available model profiles
 ./start_server.sh --list
@@ -203,7 +207,7 @@ To start the server use one of the models configured in models.json.
 
 Usage: `start_server.sh [-m|--model PROFILE] [-c|--context SIZE] [-s|--select] [-l|--list] [-p|--print] [-n|--new] [-r|--routing] [--host HOST] [--port PORT] [extra_flags...]`
 
-- `-m, --model <profile>` - Model profile key (e.g. Inkling2m, qwen4, qwen4-ista, LightOn)
+- `-m, --model <profile>` - Model profile key (e.g. glimmer15, Inkling2m, qwen4, qwen4-ista, LightOn)
 - `-c, --context <num>` - Override context size from profile
 - `-s, --select` - Interactive model selection menu
 - `-l, --list` - Validate `models.json` and list available profiles
@@ -246,7 +250,7 @@ Alternatively, edit `models.json` manually to add a new profile e.g.:
 
 - `your-model` - Unique identifier used with `-m` flag
 - `default` - Set `true` for one model only (used when no flags provided)
-- `model` - HuggingFace repo and quant tag in format `org/repo:quant` (the tag is matched against the file names in the repo, e.g. `UD-Q4_K_XL` matches `Qwen3.8-27B-UD-Q4_K_XL.gguf`); omit the tag to auto-pick a file from the repo
+- `model` - HuggingFace repo and quant tag in format `org/repo:quant` (the tag is matched against the file names in the repo, e.g. `UD-Q4_K_XL` matches `Qwen4-35B-A3B-UD-Q4_K_XL.gguf`); omit the tag to auto-pick a file from the repo
 - `context` - Context window size in tokens
 - `comment` - Short description of model capabilities (displayed in listings and menus)
 - `options` - Additional llama-server flags
@@ -278,7 +282,7 @@ Define the router as a custom provider in `~/.pi/agent/models.json`. Pi retrieve
 curl http://localhost:8080/v1/models | jq .
 ```
 
-For models defined in `models.ini`, the router ID is the **INI section name** (e.g. `qwen38`, `swift15`, `Inkling2m`, `LightOn`). Use the exact name returned by `/v1/models` in the `id` field of the Pi config:
+For models defined in `models.ini`, the router ID is the **INI section name** (e.g. `glimmer15`, `Inkling2m`, `qwen4`, `qwen4-ista`, `LightOn`). Use the exact name returned by `/v1/models` in the `id` field of the Pi config. The example below is the repo's `pi-models.json` (copy it to `~/.pi/agent/models.json`):
 
 ```json
 {
@@ -289,32 +293,64 @@ For models defined in `models.ini`, the router ID is the **INI section name** (e
       "apiKey": "llama",
       "models": [
         {
+          "id": "glimmer15",
+          "contextWindow": 262144,
+          "maxTokens": 16384,
+          "reasoning": true,
+          "thinkingLevelMap": {
+            "off": "off",
+            "minimal": null,
+            "low": "low",
+            "medium": "medium",
+            "high": "high",
+            "xhigh": "xhigh",
+            "max": null
+          }
+        },
+        {
           "id": "Inkling2m",
-          "name": "Inkling 2 Mini (MoE, fast)",
-          "contextWindow": 128000,
-          "maxTokens": 8192,
-          "reasoning": true
+          "contextWindow": 163840,
+          "maxTokens": 16384,
+          "reasoning": true,
+          "thinkingLevelMap": {
+            "off": "minimal",
+            "minimal": "minimal",
+            "low": "low",
+            "medium": "medium",
+            "high": "high",
+            "xhigh": "xhigh",
+            "max": null
+          }
         },
         {
           "id": "qwen4",
-          "name": "Qwen4 35B-A3B (MoE, fast)",
-          "contextWindow": 128000,
-          "maxTokens": 8192,
-          "reasoning": true
+          "contextWindow": 196608,
+          "maxTokens": 16384,
+          "reasoning": true,
+          "thinkingLevelMap": {
+            "off": "off",
+            "minimal": null,
+            "low": "low",
+            "medium": null,
+            "high": "high",
+            "xhigh": "xhigh",
+            "max": null
+          }
         },
         {
           "id": "qwen4-ista",
-          "name": "ISTA Qwen4 35B-A3B IQ3_XXS (MoE, smaller)",
-          "contextWindow": 128000,
-          "maxTokens": 8192,
-          "reasoning": true
-        },
-        {
-          "id": "LightOn",
-          "name": "LightOnOCR 2 1B (OCR)",
-          "contextWindow": 16384,
-          "maxTokens": 4096,
-          "input": ["text", "image"]
+          "contextWindow": 196608,
+          "maxTokens": 16384,
+          "reasoning": true,
+          "thinkingLevelMap": {
+            "off": "off",
+            "minimal": null,
+            "low": "low",
+            "medium": null,
+            "high": "high",
+            "xhigh": "xhigh",
+            "max": null
+          }
         }
       ]
     }
@@ -341,8 +377,8 @@ Then, inside Pi:
 ./start_server.sh
 
 # Start with a specific model profile (non-router mode)
-./start_server.sh -m qwen38
-./start_server.sh --model swift15
+./start_server.sh -m glimmer15
+./start_server.sh --model qwen4
 
 # Add a new model profile interactively
 ./start_server.sh --new
@@ -354,11 +390,11 @@ Then, inside Pi:
 ./start_server.sh --select
 
 # Combine with other options
-./start_server.sh --model swift15 --context 32768
+./start_server.sh --model qwen4 --context 32768
 ./start_server.sh -m Inkling2m -c 16384
 
 # Pass extra flags to llama-server
-./start_server.sh -m swift15 --port 9090
+./start_server.sh -m glimmer15 --port 9090
 
 # Start on a different host and port
 ./start_server.sh --host 127.0.0.1 --port 9090
@@ -393,6 +429,6 @@ If the model fails to load the problem is normally insufficient GPU RAM. On my s
 
 ## Working with coding agents (Pi, OpenCode)
 
-`swift15` is a good balance for general purpose and coding tasks: it is faster than `qwen38` and supports the same thinking levels. `qwen38` is better for complex coding and reasoning but much slower. `Inkling2m` and `qwen4` are fast MoE options for lighter work; `qwen4` offloads token embeddings to CPU, which keeps more of the model in GPU memory. On ROCm/HIP, GPU hangs can occur after extended use — this appears to be driver instability rather than memory pressure. Smaller models and OCR workloads are very stable.
+`glimmer15` is the coding-focused dense option (DFlash2 speculative decoding, 262144 context). `Inkling2m` and `qwen4` are fast MoE options for general-purpose and lighter coding work; `qwen4` offloads token embeddings to CPU, which keeps more of the model in GPU memory. On ROCm/HIP, GPU hangs can occur after extended use — this appears to be driver instability rather than memory pressure. Smaller models and OCR workloads are very stable.
 
 For Pi integration, use router mode (see [ROUTER_MODE.md](ROUTER_MODE.md) and [Router Mode (for Pi)](#router-mode-for-pi)): start the server with `./start_server.sh` (routing is the default profile) or `./start_server.sh -r`, define the provider in `~/.pi/agent/models.json`, configure Pi with `/login llama.cpp`, and use `/llama` to load models on demand.
