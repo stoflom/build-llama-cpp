@@ -78,6 +78,31 @@
         "--parallel 1"
       ]
     },
+    "glimmer15": {
+      "default": false,
+      "model": "unsloth/Muse-Glimmer-1.5-30B-GGUF:UD-Q4_K_XL",
+      "context": 262144,
+      "comment": "Coding, dense, thinking",
+      "options": [
+        "-fa on",
+        "-b 1024",
+        "--temp 1.0",
+        "--top-k 64",
+        "--top-p 0.95",
+        "--min-p 0.0",
+        "-ctk q8_0",
+        "-ctv q8_0",
+        "-ctkd q8_0",
+        "-ctvd q8_0",
+        "--tools all",
+        "--allow-unauthenticated-tools",
+        "--spec-type draft-dflash2",
+        "--spec-draft-n-max 7",
+        "--cache-ram 0",
+        "--ctx-checkpoints 2",
+        "--parallel 1"
+      ]
+    },
     "LightOn": {
       "model": "staghado/LightOnOCR-2-1B-Q8_0-GGUF",
       "context": 16384,
