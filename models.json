@@ -81,7 +81,7 @@
     "glimmer15": {
       "default": false,
       "model": "unsloth/Muse-Glimmer-1.5-30B-GGUF:UD-Q4_K_XL",
-      "context": 262144,
+      "context": 524288,
       "comment": "Coding, dense, thinking",
       "options": [
         "-fa on",

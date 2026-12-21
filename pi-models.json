@@ -5,9 +5,9 @@
       "api": "openai-completions",
       "apiKey": "llama",
       "models": [
-        {
+         {
           "id": "glimmer15",
-          "contextWindow": 262144,
+          "contextWindow": 524288,
           "maxTokens": 16384,
           "reasoning": true,
           "thinkingLevelMap": {
