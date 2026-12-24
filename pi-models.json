@@ -8,8 +8,9 @@
          {
           "id": "glimmer15",
           "contextWindow": 524288,
-          "maxTokens": 16384,
+          "maxTokens": 32768,
           "reasoning": true,
+          "input": ["text", "image"],
           "thinkingLevelMap": {
             "off": "off",
             "minimal": null,
@@ -23,8 +24,9 @@
         {
           "id": "Inkling2m",
           "contextWindow": 163840,
-          "maxTokens": 16384,
+          "maxTokens": 32768,
           "reasoning": true,
+          "input": ["text", "image"],
           "thinkingLevelMap": {
             "off": "minimal",
             "minimal": "minimal",
@@ -38,8 +40,9 @@
         {
           "id": "qwen4",
           "contextWindow": 196608,
-          "maxTokens": 16384,
+          "maxTokens": 32768,
           "reasoning": true,
+          "input": ["text", "image"],
           "thinkingLevelMap": {
             "off": "off",
             "minimal": null,
@@ -53,8 +56,9 @@
         {
           "id": "qwen4-ista",
           "contextWindow": 196608,
-          "maxTokens": 16384,
+          "maxTokens": 32768,
           "reasoning": true,
+          "input": ["text", "image"],
           "thinkingLevelMap": {
             "off": "off",
             "minimal": null,
