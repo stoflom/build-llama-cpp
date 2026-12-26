@@ -97,7 +97,7 @@
         "--tools all",
         "--allow-unauthenticated-tools",
         "--spec-type draft-dflash2",
-        "--spec-draft-n-max 7",
+        "--spec-draft-n-max 5",
         "--cache-ram 0",
         "--ctx-checkpoints 2",
         "--parallel 1"
